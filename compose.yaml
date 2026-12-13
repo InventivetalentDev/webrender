@@ -1,0 +1,51 @@
+# Settings come from a .env file next to this one; see .env.example.
+services:
+  webrender:
+    build: .
+    image: webrender:local
+    restart: unless-stopped
+    # tini as PID 1 reaps Chrome's exited child processes.
+    init: true
+    user: "${WEBRENDER_UID:-1000}:${WEBRENDER_GID:-1000}"
+    ports:
+      - "127.0.0.1:${PORT:-3026}:3026"
+    # Public resolvers, so DNS never needs a host firewall exception: Docker's
+    # embedded DNS sends upstream queries from inside the container, and the host
+    # firewall drops the container's traffic to private addresses.
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9
+    environment:
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://img.webrender.co/}
+      BLOCKED_ADDRESSES: ${BLOCKED_ADDRESSES:-}
+      MAX_CONCURRENT: ${MAX_CONCURRENT:-2}
+      MAX_QUEUED: ${MAX_QUEUED:-4}
+      RENDER_TIMEOUT_MS: ${RENDER_TIMEOUT_MS:-30000}
+      RENDERS_MAX_MB: ${RENDERS_MAX_MB:-2048}
+    volumes:
+      - ${RENDERS_DIR:-./renders}:/renders
+    # Hard caps: whatever Chrome does, it can't take more than this from the host.
+    mem_limit: ${MEM_LIMIT:-1536m}
+    memswap_limit: ${MEM_LIMIT:-1536m}
+    pids_limit: 512
+    cpus: ${CPUS:-2}
+    shm_size: 256m
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  default:
+    driver_opts:
+      # Fixed interface name, so host firewall rules can match this
+      # container's traffic (DOCKER-USER -i br-webrender).
+      com.docker.network.bridge.name: br-webrender
